@@ -1,0 +1,6 @@
+node_modules/
+.test-home/
+_test-home/
+*.log
+*.tgz
+.DS_Store

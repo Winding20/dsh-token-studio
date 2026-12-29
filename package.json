@@ -1,0 +1,76 @@
+{
+  "name": "dsh-token-studio",
+  "version": "0.1.0",
+  "description": "高 DIY 的 DSH Token 与 DeepSeek 官方 API 余额工作台：标题栏徽标、侧栏总览、组件开关、主题/强调色、阈值和凭据管理。",
+  "license": "MIT",
+  "author": "Winding20",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Winding20/dsh-token-studio.git"
+  },
+  "homepage": "https://github.com/Winding20/dsh-token-studio#readme",
+  "bugs": {
+    "url": "https://github.com/Winding20/dsh-token-studio/issues"
+  },
+  "type": "module",
+  "main": "src/host.js",
+  "exports": {
+    ".": "./src/host.js",
+    "./client": "./dist/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "src",
+    "dist",
+    "shared",
+    "docs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "PUBLISHING.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "token",
+    "balance",
+    "usage",
+    "dashboard",
+    "diy"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10"
+  }
+}

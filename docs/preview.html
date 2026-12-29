@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Studio preview</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 1600px; height: 840px; overflow: hidden;
+    background:
+      radial-gradient(900px 500px at 85% 10%, #dceafe 0%, rgba(220,234,254,0) 70%),
+      radial-gradient(700px 500px at 5% 95%, #e8f7f0 0%, rgba(232,247,240,0) 70%),
+      #f4f7fb;
+    font-family: "Segoe UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #0f172a;
+  }
+  .stage { padding: 52px 64px 44px; height: 100%; display: flex; flex-direction: column; gap: 20px; }
+  .masthead { display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brandmark { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg,#4f8cff,#2563eb); box-shadow: 0 10px 24px rgba(37,99,235,.25); position: relative; }
+  .brandmark:before { content:""; position:absolute; left:12px; top:10px; width:20px; height:24px; border:3px solid #fff; border-radius:50%; }
+  .brandmark:after { content:"¥"; position:absolute; left:17px; top:15px; color:#2563eb; font-size:12px; font-weight:800; }
+  .brandname { font-size: 24px; font-weight: 850; letter-spacing: -.02em; }
+  .brandsub { font-size: 13px; color: #64748b; margin-top: 3px; }
+  .badge { display:inline-flex; align-items:center; gap:7px; padding: 8px 14px; border: 1px solid #d5e0ec; border-radius: 999px; background: rgba(255,255,255,.75); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(15,23,42,.05); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+  .divider-dot { color:#94a3b8; margin: 0 2px; }
+  .panel { flex: 0 0 auto; border: 1px solid #dce5ef; border-radius: 26px; background: rgba(255,255,255,.62); box-shadow: 0 24px 70px rgba(15,23,42,.12); padding: 0 30px 24px; display: flex; flex-direction: column; overflow: hidden; backdrop-filter: blur(10px); }
+  .panel-top { display:flex; justify-content:space-between; align-items:flex-start; padding: 26px 0 16px; border-bottom: 1px solid #e2e9f2; }
+  .title-row { display:flex; align-items:center; gap:10px; }
+  .title { font-size: 22px; font-weight: 850; letter-spacing: -.02em; }
+  .diy { font-size: 11px; font-weight: 800; color:#2563eb; background:#e8f1ff; border-radius: 999px; padding: 3px 9px; }
+  .sub { color:#64748b; font-size:12.5px; margin-top:5px; }
+  .top-actions { display:flex; gap:8px; }
+  .btn { border:1px solid #d5e0ec; background:#fff; border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 700; color:#334155; display:flex; align-items:center; gap:6px; }
+  .btn.primary { background:#4f8cff; border-color:#4f8cff; color:#fff; }
+  .bulb { color:#4f8cff; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid #e2e9f2; padding-top: 8px; }
+  .tab { padding: 10px 12px; font-size: 13px; color:#64748b; border-bottom: 2px solid transparent; font-weight: 650; }
+  .tab.active { color:#0f172a; border-bottom-color:#4f8cff; font-weight: 800; }
+  .grid { display:grid; grid-template-columns: 1fr 1.08fr; gap: 18px; padding-top: 20px; flex: 0 0 auto; }
+  .card { background: rgba(255,255,255,.92); border: 1px solid #dfe7f0; border-radius: 18px; padding: 20px; box-shadow: 0 6px 22px rgba(15,23,42,.045); }
+  .card h3 { margin:0; font-size:14px; font-weight:800; }
+  .hint { color:#94a3b8; font-size:11.5px; font-weight:500; margin-left:8px; }
+  .row-title { display:flex; align-items:baseline; margin-bottom: 14px; }
+  .balance { font-size: 46px; font-weight: 850; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
+  .currency { font-size: 13px; font-weight: 800; color:#64748b; display:flex; align-items:center; gap:7px; margin-top: 10px; }
+  .currency:before { content:""; width:8px; height:8px; border-radius:50%; background:#16a34a; }
+  .kv { display:flex; justify-content:space-between; gap: 12px; font-size: 12px; color:#64748b; padding: 7px 0; }
+  .kv b { color:#0f172a; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hr { height:1px; background:#e7edf5; margin: 13px 0; }
+  .meta { color:#94a3b8; font-size: 11.5px; line-height: 1.7; }
+  .big { font-size: 42px; font-weight: 850; letter-spacing:-.04em; font-variant-numeric: tabular-nums; }
+  .small { font-size: 12px; color:#64748b; margin-left: 6px; }
+  .bar { height: 11px; border-radius: 999px; background:#edf2f8; overflow:hidden; display:flex; margin: 16px 0 10px; }
+  .bar span:nth-child(1){ background:#94a3b8; width: 12%; }
+  .bar span:nth-child(2){ background:#16a34a; width: 64%; }
+  .bar span:nth-child(3){ background:#8b5cf6; width: 4%; }
+  .bar span:nth-child(4){ background:#4f8cff; width: 20%; }
+  .legend { display:flex; gap:14px; color:#64748b; font-size:11px; }
+  .legend i { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:4px; }
+  .stats { display:grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-top: 18px; font-size:12.5px; color:#64748b; }
+  .stats b { color:#0f172a; font-weight: 700; margin-left:4px; }
+  .context { margin-top: 16px; padding-top: 14px; border-top:1px solid #e7edf5; color:#64748b; font-size:12px; }
+  .progress { height: 7px; background:#edf2f8; border-radius:999px; margin-top:8px; overflow:hidden; }
+  .progress span { display:block; width: 26%; height:100%; background:#4f8cff; }
+  .setup-note { margin-top: 16px; border-radius: 12px; background: #eef5ff; color:#365a94; padding: 10px 12px; font-size:12px; line-height:1.7; }
+  .foot { display:flex; justify-content:space-between; color:#94a3b8; font-size: 11px; padding-top: 14px; margin-top: 18px; border-top:1px solid #e2e9f2; }
+  .preview-tag { position: fixed; right: 24px; bottom: 18px; font-size: 11px; color:#94a3b8; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="masthead">
+    <div class="brand">
+      <div class="brandmark"></div>
+      <div>
+        <div class="brandname">Token Studio</div>
+        <div class="brandsub">DeepSeek 官方 API 余额 · 当前会话 token · 本地只读</div>
+      </div>
+    </div>
+    <div class="badge"><span class="dot"></span>¥3.37 <span class="divider-dot">·</span> 159.2M</div>
+  </div>
+  <div class="panel">
+    <div class="panel-top">
+      <div>
+        <div class="title-row"><div class="title">Token Studio</div><div class="diy">DIY</div></div>
+        <div class="sub">DeepSeek 官方 API 余额 · 当前会话 token · 本地只读</div>
+      </div>
+      <div class="top-actions">
+        <div class="btn">↻ 刷新设置</div>
+        <div class="btn primary">↻ 刷新余额</div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="tab active">总览</div>
+      <div class="tab">DIY 设置</div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="row-title"><h3>DeepSeek 余额</h3><span class="hint">DeepSeek 官方 /user/balance</span></div>
+        <div class="currency">人民币</div>
+        <div class="balance">¥3.37</div>
+        <div class="kv"><span>充值余额</span><b>¥3.37</b></div>
+        <div class="kv"><span>赠送余额</span><b>¥0.00</b></div>
+        <div class="hr"></div>
+        <div class="meta">Key 来源：凭据库 · 更新：12-30 00:12</div>
+        <div class="meta" style="margin-top:12px">余额请求只读取账户余额，不调用模型，不消耗 token。</div>
+      </div>
+      <div class="card">
+        <div class="row-title"><h3>会话 Token</h3><span class="hint">当前会话，实时更新</span></div>
+        <div class="meta" style="margin-bottom:10px">DHT11 / 加湿器结构图讨论</div>
+        <div><span class="big">159.2M</span><span class="small">tokens</span></div>
+        <div class="bar"><span></span><span></span><span></span><span></span></div>
+        <div class="legend">
+          <span><i style="background:#94a3b8"></i>输入</span>
+          <span><i style="background:#16a34a"></i>缓存</span>
+          <span><i style="background:#8b5cf6"></i>缓存写</span>
+          <span><i style="background:#4f8cff"></i>输出</span>
+        </div>
+        <div class="stats">
+          <div>未缓存输入 <b>19.1M</b></div>
+          <div>缓存读取 <b>102.0M</b></div>
+          <div>缓存写入 <b>6.4M</b></div>
+          <div>输出 <b>31.7M</b></div>
+        </div>
+        <div class="context">
+          上下文 <b style="color:#0f172a">263.4K / 1.0M</b> (26%)
+          <div class="progress"><span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot"><span>Token Studio 0.1.0 · 设置保存在本机 DSH 目录</span><span>非 DeepSeek 官方插件</span></div>
+  </div>
+</div>
+<div class="preview-tag">预览图 · 示例数据</div>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Token Studio：Host 路由与浏览器半边。
+# 浏览器半边由 dsh.client 声明加载（./client → dist/client.js）。
+- insert:
+    - id: token-studio
+      name: 'dsh-token-studio'
