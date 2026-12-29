@@ -9,6 +9,10 @@ Repository: <https://github.com/Winding20/dsh-token-studio>
 
 *界面预览（示例数据；实际界面跟随 DSH 主题和你的 API 余额）。*
 
+## 收录声明
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
+
 ## 它解决什么
 
 在 DeepSeek Harness（DSH）里，你通常只能看到会话底部的 Token 统计，余额则需要另外打开开放平台。Token Studio 把这两件事放到一起：
