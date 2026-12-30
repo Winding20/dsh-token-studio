@@ -14,6 +14,7 @@ test('manifest: bundle, client, files and keywords', () => {
   assert.equal(pkg.exports['./client'], './dist/client.js')
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh.client.platform, 'web')
+  assert.equal(pkg.engines.dsh, '^0.4.0-rc.2')
   assert.ok(pkg.files.includes('dist'))
   assert.ok(pkg.files.includes('shared'))
   assert.ok(pkg.files.includes('cordis.patch.yml'))
@@ -25,7 +26,8 @@ test('manifest: bundle, client, files and keywords', () => {
 test('client bundle: lazy factory and allowed require set', () => {
   const code = readFileSync(join(root, 'dist/client.js'), 'utf8')
   assert.ok(code.startsWith('window.__ModuleLoader__.load({ id: "dsh-token-studio", factory: (require) => {'))
-  assert.match(code, /exports\.isPlugin\s*=\s*(true|!0)/)
+  assert.equal(code.includes('hooks:{theme:'), false)
+  assert.equal(code.includes('hooks: { theme:'), false)
   const requires = [...code.matchAll(/\brequire\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1])
   const bad = requires.filter((spec) => !['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'].includes(spec))
   assert.deepEqual(bad, [])

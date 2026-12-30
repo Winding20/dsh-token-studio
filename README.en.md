@@ -15,7 +15,7 @@ A highly customizable DeepSeek Harness (DSH) dashboard for the current session's
 ## Install
 
 ```bash
-dsh plugin --profile web add github:<your-github-user>/dsh-token-studio
+dsh plugin --profile web add github:Winding20/dsh-token-studio
 ```
 
 Local development:
@@ -29,7 +29,7 @@ dsh plugin --profile web add link:B:/path/to/dsh-token-studio
 - Balance comes from the DeepSeek official API `GET /user/balance`.
 - Tokens come from the current session's `tokenUsage` projection; context comes from `contextPressure`.
 - Current session only. No cross-session history, cost estimation, or third-party balance endpoints.
-- Requires DSH `>=0.2.1-rc.2 <0.3.0`.
+- Requires DSH `^0.4.0-rc.2`.
 - Chinese UI.
 
 ## Development

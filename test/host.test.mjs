@@ -107,24 +107,21 @@ function makeFakeContext() {
       credentialsState.values.delete(ref)
     },
   }
-  let handler
-  const connection = { requestRejection: () => false }
+  let definition
   const ctx = {
     credentials,
-    connection,
     get(name) {
       if (name === 'credentials') return credentials
-      if (name === 'connection') return connection
       return undefined
     },
     webServer: {
-      register(definition) {
-        handler = definition.handler
+      register(route) {
+        definition = route
         return () => {}
       },
     },
   }
-  return { ctx, getHandler: () => handler, credentialsState }
+  return { ctx, getDefinition: () => definition, getHandler: () => definition.handler, credentialsState }
 }
 
 async function callRoute(handler, method, url, body) {
@@ -201,11 +198,12 @@ test('routes: balance uses host credentials and hides the key', async () => {
   }
 })
 
-test('routes: auth rejection is honored', async () => {
-  const { ctx, getHandler } = makeFakeContext()
-  ctx.connection.requestRejection = () => 403
+test('routes: rely on DSH WebServer required authentication', async () => {
+  const { ctx, getDefinition } = makeFakeContext()
   host.registerRoutes(ctx)
-  const response = await callRoute(getHandler(), 'GET', '/token-studio/api/health')
-  assert.equal(response.status, 403)
-  assert.equal(response.body.ok, false)
+  const definition = getDefinition()
+  assert.equal(definition.kind, 'prefix')
+  assert.equal(definition.path, '/token-studio')
+  assert.equal(definition.auth, 'required')
+  assert.equal(host.inject.includes('connection'), false)
 })

@@ -9,7 +9,7 @@ const { useState, useEffect, useMemo } = React
 
 const PANEL_ID = 'token-studio'
 const API_BASE = 'token-studio'
-const VERSION = '0.1.0'
+const VERSION = '0.1.1'
 
 let openPanel = () => {}
 
@@ -889,20 +889,15 @@ function apply(ctx) {
   store.start()
   ctx.effect(() => () => store.stop(), 'token-studio: polling')
 
-  const themeSource = {
-    getSnapshot: () => ctx.theme.getTheme(),
-    subscribe: (listener) => ctx.on('theme/change', listener),
-  }
-  const injectTheme = () => ({ hooks: { theme: themeSource } })
-
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 21, label: () => 'Token Studio' }, PanelIcon))
   ctx.slots.inject('main', () =>
-    ctx.slots.register({ name: 'main', key: PANEL_ID, inject: injectTheme }, Panel))
+    ctx.slots.register({ name: 'main', key: PANEL_ID }, Panel))
   ctx.slots.inject('conversation.session.header.actions', () =>
-    ctx.slots.register({ name: 'conversation.session.header.actions', id: PANEL_ID, order: 40, inject: injectTheme }, HeaderBadge))
+    ctx.slots.register({ name: 'conversation.session.header.actions', id: PANEL_ID, order: 40 }, HeaderBadge))
 }
 
-exports.isPlugin = true
-exports.inject = ['slots', 'layout', 'theme']
-exports.apply = apply
+module.exports = {
+  inject: ['slots', 'layout', 'theme'],
+  apply,
+}

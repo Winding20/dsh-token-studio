@@ -46,7 +46,7 @@ dsh plugin --profile web add github:Winding20/dsh-token-studio
 
 ## 版本与兼容性
 
-- 当前版本：0.1.0
-- DSH：`>=0.2.1-rc.2 <0.3.0`
+- 当前版本：0.1.1
+- DSH：`^0.4.0-rc.2`
 - Node：`^22.19.0 || >=24.0.0`
 - 发布新版本时同步更新 README、CHANGELOG 与 `package.json` 版本号。

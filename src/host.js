@@ -7,10 +7,10 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 export const name = 'token-studio'
-export const inject = ['webServer', 'connection']
+export const inject = ['webServer']
 
 const BASE = '/token-studio'
-const VERSION = '0.1.0'
+const VERSION = '0.1.1'
 const BALANCE_CACHE_MS = 10_000
 const MAX_BODY_BYTES = 64 * 1024
 const DEFAULTS = JSON.parse(readFileSync(new URL('../shared/default-settings.json', import.meta.url), 'utf8'))
@@ -261,12 +261,6 @@ async function readJson(req) {
   }
 }
 
-function requestRejection(ctx, req) {
-  const connection = ctx.get?.('connection')
-  if (typeof connection?.requestRejection !== 'function') return false
-  return connection.requestRejection({ headers: req.headers })
-}
-
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(value))
@@ -301,10 +295,10 @@ export function registerRoutes(ctx) {
   return ctx.webServer.register({
     kind: 'prefix',
     path: BASE,
+    // DSH 0.2.2+: route admission belongs to WebServer, not Connection.
+    auth: 'required',
     async handler(req, res) {
       try {
-        const rejection = requestRejection(ctx, req)
-        if (typeof rejection === 'number') return json(res, rejection, { ok: false, code: 'unauthorized', message: '未授权' })
         const url = new URL(req.url, 'http://x')
         const path = url.pathname.slice(BASE.length) || '/'
         const method = req.method || 'GET'

@@ -84,7 +84,7 @@ dsh plugin --profile web add link:B:/path/to/dsh-token-studio
 
 - **API Key 不落设置文件**：设置保存在 `$DSH_HOME/token-studio/settings.json`，不包含 Key。
 - **API Key 不回传浏览器**：余额由 Host 请求 `{baseURL}/user/balance`，浏览器只收到余额数字。
-- **路由鉴权**：所有 `/token-studio/*` 路由先通过 DSH `connection.requestRejection`。
+- **路由鉴权**：所有 `/token-studio/*` 路由由 DSH WebServer 以 `auth: 'required'` 准入，未授权请求在进入 handler 前被拒绝。
 - **不调用模型、不写会话、不发遥测**：Token 来自 DSH 已有 `tokenUsage` / `contextPressure` 投影；余额接口不消耗模型 token。
 - **自定义 API Base URL 需自行信任**：修改后 Key 会被发送到该地址；默认只使用 `https://api.deepseek.com`。
 - **保存 Key 的副作用**：写入的是 `DEEPSEEK_API_KEY`（或你设置的凭据名）；若模型路由也使用这个凭据，会同时影响模型调用。
@@ -102,7 +102,7 @@ dsh plugin --profile web add link:B:/path/to/dsh-token-studio
 - 只支持 DeepSeek 官方 API Key 的余额接口；不支持 DeepSeek 账号登录余额、第三方中转站或套餐额度。
 - 不提供历史 Token 用量数据库、费用估算、预算告警推送。
 - 中文界面；无 i18n 切换。
-- DSH 版本要求：`>=0.2.1-rc.2 <0.3.0`。
+- DSH 版本要求：`^0.4.0-rc.2`（已在 0.4.0-rc.2 适配）。
 - 不是 DeepSeek 官方插件；DeepSeek 官方接口变更时需要适配。
 
 ## 开发
