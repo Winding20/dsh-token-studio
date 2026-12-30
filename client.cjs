@@ -2,16 +2,62 @@
 // 标题栏常驻徽标 + 侧栏总览 + 可持久化 DIY 设置。
 const React = require('react')
 const DEFAULTS = require('./shared/default-settings.json')
+const { sumSessionTokenUsage } = require('./shared/token-metrics.cjs')
+const { shouldSendBalanceAlert } = require('./shared/alert-policy.cjs')
+const { translateText } = require('./shared/i18n.cjs')
 
-const h = React.createElement
+const createElement = React.createElement
 const { Fragment } = React
 const { useState, useEffect, useMemo } = React
 
 const PANEL_ID = 'token-studio'
 const API_BASE = 'token-studio'
-const VERSION = '0.1.1'
+const VERSION = '0.2.0'
 
 let openPanel = () => {}
+let currentLanguage = 'zh'
+
+const UNTRANSLATED_PROPS = new Set([
+  'style', 'value', 'id', 'key', 'type', 'name', 'className', 'role', 'href', 'src',
+  'htmlFor', 'checked', 'disabled', 'onClick', 'onChange', 'autoComplete', 'spellCheck',
+  'min', 'max', 'step', 'tabIndex', 'target', 'rel', 'download', 'selected', 'multiple',
+  'required', 'readOnly', 'rows', 'cols', 'accept', 'autoFocus', 'draggable',
+])
+
+function translateChild(child) {
+  if (typeof child === 'string') return translateText(child, currentLanguage)
+  if (Array.isArray(child)) return child.map(translateChild)
+  return child
+}
+
+function translateProps(props) {
+  if (!props || typeof props !== 'object') return props
+  let changed = false
+  const next = {}
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'options' && Array.isArray(value)) {
+      const options = value.map((option) => Array.isArray(option)
+        ? option.map((item) => typeof item === 'string' ? translateText(item, currentLanguage) : item)
+        : option)
+      if (JSON.stringify(options) !== JSON.stringify(value)) changed = true
+      next[key] = options
+      continue
+    }
+    if (!UNTRANSLATED_PROPS.has(key) && typeof value === 'string') {
+      const translated = translateText(value, currentLanguage)
+      if (translated !== value) changed = true
+      next[key] = translated
+      continue
+    }
+    next[key] = value
+  }
+  return changed ? next : props
+}
+
+function h(type, props, ...children) {
+  if (currentLanguage !== 'en') return createElement(type, props, ...children)
+  return createElement(type, translateProps(props), ...children.map(translateChild))
+}
 
 // ---------------------------------------------------------------------------
 // 小工具
@@ -65,7 +111,7 @@ function formatTime(value) {
   if (!value) return '—'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  return date.toLocaleString(currentLanguage === 'en' ? 'en-US' : 'zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
 function billedInput(usage) {
@@ -123,6 +169,73 @@ function toneColor(tone, p) {
   return p.muted
 }
 
+function shouldWatchBalance(settings) {
+  return Boolean(settings?.showBalance || settings?.notifyEnabled)
+}
+
+const ALERT_STORAGE_KEY = 'token-studio:balance-alert'
+
+function readAlertState() {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    return JSON.parse(localStorage.getItem(ALERT_STORAGE_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function writeAlertState(state) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(ALERT_STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // Storage can be unavailable in a private browser context.
+  }
+}
+
+function maybeNotifyBalance(balance, settings) {
+  if (!settings?.notifyEnabled) return
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !balance) return
+  const wallets = visibleWallets(balance, settings)
+  const tone = balanceTone(wallets, settings)
+  if (tone !== 'low' && tone !== 'critical') {
+    const previous = readAlertState()
+    if (previous && previous.tone !== 'ok') writeAlertState({ tone: 'ok', at: Date.now() })
+    return
+  }
+  const now = Date.now()
+  const cooldownMs = Math.max(5, Number(settings.notificationCooldownMinutes) || 360) * 60_000
+  const previous = readAlertState()
+  if (!shouldSendBalanceAlert({
+    tone,
+    lastTone: previous?.tone,
+    lastAt: previous?.at,
+    now,
+    cooldownMs,
+    settings,
+  })) return
+  const balanceText = wallets.map((wallet) => formatMoney(wallet.totalBalance, wallet.currency)).join(' / ')
+  const threshold = tone === 'critical' ? settings.criticalBalanceThreshold : settings.lowBalanceThreshold
+  const title = currentLanguage === 'en'
+    ? (tone === 'critical' ? 'Token Studio: DeepSeek balance is critically low' : 'Token Studio: DeepSeek balance warning')
+    : (tone === 'critical' ? 'Token Studio：DeepSeek 余额严重不足' : 'Token Studio：DeepSeek 余额提醒')
+  const body = currentLanguage === 'en'
+    ? `Current balance ${balanceText} is at or below the ${tone === 'critical' ? 'red alert' : 'yellow warning'} threshold (${threshold}). Please check your balance.`
+    : `当前余额 ${balanceText}，已不高于${tone === 'critical' ? '红色' : '黄色'}阈值（${threshold}）。请及时检查余额。`
+  try {
+    const notification = new Notification(title, {
+      body,
+      tag: 'token-studio-balance',
+      renotify: true,
+    })
+    notification.onclick = () => {
+      try { window.focus() } catch {}
+    }
+  } catch {
+    return
+  }
+  writeAlertState({ tone, at: now })
+}
+
 // ---------------------------------------------------------------------------
 // 数据 store：设置 + 余额轮询 + 当前选择的会话
 // ---------------------------------------------------------------------------
@@ -154,6 +267,7 @@ const store = {
     saving: false,
     keySaving: false,
     selectedSessionId: null,
+    notificationPermission: 'default',
   },
   listeners: new Set(),
   timer: null,
@@ -166,6 +280,7 @@ const store = {
   },
   set(patch) {
     this.state = { ...this.state, ...patch }
+    currentLanguage = this.state.settings?.language === 'en' ? 'en' : 'zh'
     for (const listener of this.listeners) listener()
   },
   selectSession(sessionId) {
@@ -175,9 +290,9 @@ const store = {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     const settings = this.state.settings
-    if (!settings || !settings.autoRefresh || !settings.showBalance) return
+    if (!settings || !settings.autoRefresh || !shouldWatchBalance(settings)) return
     this.timer = setInterval(() => {
-      if (settings.pauseWhenHidden && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      if (settings.pauseWhenHidden && !settings.notifyEnabled && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       this.refreshBalance(false)
     }, settings.refreshSeconds * 1000)
   },
@@ -192,7 +307,7 @@ const store = {
         settingsError: null,
       })
       this.schedule()
-      if (data.settings?.showBalance && data.keyInfo?.configured) this.refreshBalance(false)
+      if (shouldWatchBalance(data.settings) && data.keyInfo?.configured) this.refreshBalance(false)
     } catch (error) {
       this.set({
         settings: this.state.settings || { ...DEFAULTS },
@@ -203,7 +318,7 @@ const store = {
   },
   async refreshBalance(force = false) {
     const settings = this.state.settings
-    if (!settings || !settings.showBalance) return
+    if (!settings || !shouldWatchBalance(settings)) return
     if (this.state.balanceLoading) return
     this.set({ balanceLoading: true })
     try {
@@ -219,6 +334,7 @@ const store = {
         balanceError: null,
         balanceLoading: false,
       })
+      maybeNotifyBalance(balance, settings)
     } catch (error) {
       if (error?.code === 'no-key') this.set({ balance: null })
       this.set({ balanceError: error?.message || '余额查询失败', balanceLoading: false })
@@ -244,8 +360,12 @@ const store = {
       this.schedule()
       const credentialChanged = previous?.apiKeyRef !== data.settings.apiKeyRef || previous?.apiBaseUrl !== data.settings.apiBaseUrl
       if (credentialChanged) this.set({ balance: null })
-      if (data.settings.showBalance && (!previous?.showBalance || credentialChanged)) {
+      const nowWatching = shouldWatchBalance(data.settings)
+      const wasWatching = shouldWatchBalance(previous)
+      if (nowWatching && (!wasWatching || credentialChanged)) {
         this.refreshBalance(true)
+      } else if (data.settings.notifyEnabled && this.state.balance) {
+        maybeNotifyBalance(this.state.balance, data.settings)
       }
       return data.settings
     } catch (error) {
@@ -263,7 +383,7 @@ const store = {
       })
       if (data.ok === false) throw new Error(data.message || '保存 API Key 失败')
       this.set({ keyInfo: data.keyInfo, keySaving: false, balance: null, balanceError: null })
-      if (this.state.settings?.showBalance) await this.refreshBalance(true)
+      if (shouldWatchBalance(this.state.settings)) await this.refreshBalance(true)
     } catch (error) {
       this.set({ keySaving: false, settingsError: error?.message || '保存 API Key 失败' })
       throw error
@@ -284,14 +404,40 @@ const store = {
       throw error
     }
   },
+  async ensureNotificationPermission() {
+    if (typeof Notification === 'undefined') {
+      this.set({ notificationPermission: 'unsupported' })
+      return 'unsupported'
+    }
+    if (Notification.permission === 'granted' || Notification.permission === 'denied') {
+      this.set({ notificationPermission: Notification.permission })
+      if (Notification.permission === 'granted' && this.state.balance) {
+        maybeNotifyBalance(this.state.balance, this.state.settings)
+      }
+      return Notification.permission
+    }
+    try {
+      const permission = await Notification.requestPermission()
+      this.set({ notificationPermission: permission })
+      if (permission === 'granted' && this.state.balance) {
+        maybeNotifyBalance(this.state.balance, this.state.settings)
+      }
+      return permission
+    } catch {
+      this.set({ notificationPermission: Notification.permission || 'default' })
+      return this.state.notificationPermission
+    }
+  },
   start() {
     if (this.started) return
     this.started = true
+    if (typeof Notification === 'undefined') this.set({ notificationPermission: 'unsupported' })
+    else this.set({ notificationPermission: Notification.permission })
     this.loadSettings()
     if (typeof document !== 'undefined') {
       this.visibilityHandler = () => {
         if (document.visibilityState !== 'visible') return
-        if (this.state.settings?.autoRefresh && this.state.settings?.showBalance) this.refreshBalance(false)
+        if (this.state.settings?.autoRefresh && shouldWatchBalance(this.state.settings)) this.refreshBalance(false)
       }
       document.addEventListener('visibilitychange', this.visibilityHandler)
     }
@@ -578,8 +724,46 @@ function TokenCard({ state, settings, p, usage, summary, contextPressure, sessio
     h('div', { style: { color: p.faint, fontSize: 11, marginTop: 10 } }, '数据来自 DSH 会话投影 tokenUsage；单位是 token，不是费用。'))
 }
 
-function Overview({ state, settings, p, usage, summary, contextPressure, sessionId, onSettings }) {
+function HistoryCard({ settings, p, history }) {
+  const count = history.sessionCount
+  const usage = history.usage
+  const total = totalTokens(usage)
+  const input = billedInput(usage)
+  const hit = cacheHitPercent(usage)
+  return h(Card, { p, style: { marginTop: 12 } },
+    h(SectionTitle, { p, hint: '全部会话累计（含当前与子会话）' }, '历史会话'),
+    h('div', { style: { color: p.muted, fontSize: 12, lineHeight: 1.7, marginBottom: 6 } },
+      count ? `已统计 ${count} 个有 Token 数据的会话。` : '还没有可统计的会话 Token 数据。'),
+    h('div', { style: { fontSize: 11.5, color: p.muted, lineHeight: 1.7, marginTop: 6 } },
+      '数据来自 DSH 会话列表摘要与已打开会话的 tokenUsage 投影；同一会话只计一次。'),
+    total ? h('div', null,
+      h('div', { style: { marginTop: 10, marginBottom: 8, display: 'flex', alignItems: 'baseline', gap: 8 } },
+        h('span', { style: { color: p.text, fontSize: 26, fontWeight: 850, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' } }, formatTokens(total)),
+        h('span', { style: { color: p.muted, fontSize: 12 } }, 'tokens')),
+      h(TokenBar, { usage, p, accent: p.accent }),
+      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px 14px', marginTop: 12 } },
+        settings.tokenBreakdown === 'all' ? h(Fragment, null,
+          h('div', { style: { color: p.muted, fontSize: 12 } }, '未缓存输入 ', h('b', { style: { color: p.text, fontWeight: 700 } }, formatTokens(usage.uncachedInputTokens))),
+          h('div', { style: { color: p.muted, fontSize: 12 } }, '缓存读取 ', h('b', { style: { color: p.text, fontWeight: 700 } }, formatTokens(usage.cacheReadTokens))),
+          h('div', { style: { color: p.muted, fontSize: 12 } }, '缓存写入 ', h('b', { style: { color: p.text, fontWeight: 700 } }, formatTokens(usage.cacheWriteTokens))),
+          h('div', { style: { color: p.muted, fontSize: 12 } }, '输出 ', h('b', { style: { color: p.text, fontWeight: 700 } }, formatTokens(usage.outputTokens)))) : null,
+        settings.tokenBreakdown === 'io' ? h(Fragment, null,
+          h('div', { style: { color: p.muted, fontSize: 12 } }, '输入合计 ', h('b', { style: { color: p.text, fontWeight: 700 } }, formatTokens(input))),
+          h('div', { style: { color: p.muted, fontSize: 12 } }, '输出 ', h('b', { style: { color: p.text, fontWeight: 700 } }, formatTokens(usage.outputTokens)))) : null,
+        settings.showCacheHit && hit !== null ? h('div', { style: { color: p.muted, fontSize: 12 } }, '缓存命中率 ', h('b', { style: { color: p.good, fontWeight: 750 } }, `${hit}%`)) : null)) : null)
+}
+
+function Overview({ state, settings, p, usage, history, summary, contextPressure, sessionId, onSettings }) {
+  const alertWallets = visibleWallets(state.balance, settings)
+  const alertTone = balanceTone(alertWallets, settings)
+  const showBalanceAlert = Boolean(settings.notifyEnabled && alertWallets.length && (alertTone === 'low' || alertTone === 'critical'))
   return h('div', null,
+    showBalanceAlert ? h('div', {
+      style: { display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 12, background: `${alertTone === 'critical' ? p.bad : p.warn}12`, color: alertTone === 'critical' ? p.bad : p.warn, fontSize: 12, lineHeight: 1.65, marginBottom: 12 },
+    }, icon('alert', 15), h('div', null,
+      alertTone === 'critical' ? 'DeepSeek 余额已不高于红色告警阈值。' : 'DeepSeek 余额已不高于黄色提醒阈值。',
+      h('span', { style: { color: p.muted, marginLeft: 6 } },
+        `当前 ${alertWallets.map((wallet) => formatMoney(wallet.totalBalance, wallet.currency)).join(' / ')}`))) : null,
     state.keyInfo && !state.keyInfo.configured ? h('div', {
       style: { display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 12, background: `${p.warn}12`, color: p.warn, fontSize: 12, lineHeight: 1.65, marginBottom: 12 },
     }, icon('alert', 15), h('div', null,
@@ -591,6 +775,7 @@ function Overview({ state, settings, p, usage, summary, contextPressure, session
       : h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 12, alignItems: 'start' } },
         settings.showBalance ? h(BalanceCard, { state, settings, p, onSettings }) : null,
         settings.showTokens ? h(TokenCard, { state, settings, p, usage, summary, contextPressure, sessionId }) : null),
+    settings.showTokens && settings.showHistory ? h(HistoryCard, { settings, p, history }) : null,
     h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, color: p.faint, fontSize: 11, marginTop: 14, lineHeight: 1.7 } },
       icon('spark', 13),
       'Token Studio 的监控数据只读：不调用模型、不写入会话、不发送遥测。'))
@@ -602,17 +787,17 @@ function Overview({ state, settings, p, usage, summary, contextPressure, session
 const PRESETS = {
   minimal: {
     showHeader: true, headerContent: 'both', headerCompact: true, showBalance: true, showTokens: true,
-    showGranted: false, showToppedUp: false, showCacheHit: false, showContext: false,
+    showHistory: false, showGranted: false, showToppedUp: false, showCacheHit: false, showContext: false,
     showSessionTitle: false, showUpdatedAt: false, tokenBreakdown: 'simple', density: 'compact',
   },
   standard: {
     showHeader: true, headerContent: 'both', headerCompact: true, showBalance: true, showTokens: true,
-    showGranted: true, showToppedUp: true, showCacheHit: true, showContext: false,
+    showHistory: true, showGranted: true, showToppedUp: true, showCacheHit: true, showContext: false,
     showSessionTitle: true, showUpdatedAt: true, tokenBreakdown: 'all', density: 'comfortable',
   },
   analytics: {
     showHeader: true, headerContent: 'both', headerCompact: false, showBalance: true, showTokens: true,
-    showGranted: true, showToppedUp: true, showCacheHit: true, showContext: true,
+    showHistory: true, showGranted: true, showToppedUp: true, showCacheHit: true, showContext: true,
     showSessionTitle: true, showUpdatedAt: true, tokenBreakdown: 'all', density: 'comfortable',
   },
 }
@@ -622,12 +807,21 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const keyInfo = state.keyInfo
+  const notificationPermission = state.notificationPermission || 'default'
+  const notificationPermissionLabel = notificationPermission === 'granted'
+    ? '已授权'
+    : notificationPermission === 'denied'
+      ? '已拒绝'
+      : notificationPermission === 'unsupported'
+        ? '当前环境不支持'
+        : '未授权'
   const credentialsAvailable = keyInfo?.credentialsAvailable !== false
   const keyRefPending = draft.apiKeyRef !== state.settings?.apiKeyRef
   const dirty = JSON.stringify(draft) !== JSON.stringify(state.settings)
   const update = (key, value) => setDraft({ ...draft, [key]: value })
   const save = async () => {
     setStatus(''); setError('')
+    if (draft.notifyEnabled) void store.ensureNotificationPermission()
     try {
       await store.saveSettings(draft)
       setStatus('设置已保存')
@@ -636,7 +830,7 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
     }
   }
   const reset = async () => {
-    if (typeof window !== 'undefined' && !window.confirm('恢复所有 Token Studio 设置到默认值？API Key 不会被删除。')) return
+    if (typeof window !== 'undefined' && !window.confirm(translateText('恢复所有 Token Studio 设置到默认值？API Key 不会被删除。', currentLanguage))) return
     setStatus(''); setError('')
     try {
       await store.saveSettings({ ...DEFAULTS })
@@ -661,7 +855,7 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
     }
   }
   const clearKey = async () => {
-    if (typeof window !== 'undefined' && !window.confirm('清除当前凭据中的 API Key？')) return
+    if (typeof window !== 'undefined' && !window.confirm(translateText('清除当前凭据中的 API Key？', currentLanguage))) return
     setStatus(''); setError('')
     try {
       await store.clearKey()
@@ -738,8 +932,9 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
               h(Select, { p, value: draft.density, onChange: (value) => update('density', value), options: [['comfortable', '舒适'], ['compact', '紧凑']] }))),
           h(Toggle, { p, label: '显示标题栏徽标', hint: '关闭后仍可通过侧栏打开面板。', checked: draft.showHeader, onChange: (value) => update('showHeader', value) }),
           h(Toggle, { p, label: '标题栏紧凑模式', hint: '只显示数字，例如 ¥4.88 · 159M。', checked: draft.headerCompact, onChange: (value) => update('headerCompact', value) }),
-          h(Toggle, { p, label: '显示余额卡片', hint: '关闭后不再查询余额，也不显示标题栏余额。', checked: draft.showBalance, onChange: (value) => update('showBalance', value) }),
+          h(Toggle, { p, label: '显示余额卡片', hint: '关闭后不显示余额；若同时关闭浏览器通知，则也不再查询余额。', checked: draft.showBalance, onChange: (value) => update('showBalance', value) }),
           h(Toggle, { p, label: '显示 Token 卡片', hint: '仍会实时接收当前会话的 token 投影。', checked: draft.showTokens, onChange: (value) => update('showTokens', value) }),
+          h(Toggle, { p, label: '显示历史会话汇总', hint: '汇总所有会话的 tokenUsage；含当前会话与子会话，同一会话只计一次。', checked: draft.showHistory, onChange: (value) => update('showHistory', value) }),
           h(Toggle, { p, label: '显示充值 / 赠送拆分', hint: '关闭后只显示总余额。', checked: draft.showGranted || draft.showToppedUp, onChange: (value) => setDraft({ ...draft, showGranted: value, showToppedUp: value }) }),
           h(Toggle, { p, label: '显示缓存命中率', checked: draft.showCacheHit, onChange: (value) => update('showCacheHit', value) }),
           h(Toggle, { p, label: '显示上下文占用', hint: '读取 DSH contextPressure 投影。', checked: draft.showContext, onChange: (value) => update('showContext', value) }),
@@ -752,7 +947,10 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
       section('04 · 刷新与提醒',
         h('div', { style: { display: 'grid', gap: 10 } },
           h(Toggle, { p, label: '自动刷新余额', checked: draft.autoRefresh, onChange: (value) => update('autoRefresh', value) }),
-          h(Toggle, { p, label: '页面隐藏时暂停余额请求', checked: draft.pauseWhenHidden, onChange: (value) => update('pauseWhenHidden', value) }),
+          h(Toggle, { p, label: '页面隐藏时暂停余额请求', hint: '启用浏览器通知时会继续检查余额，以便发送提醒。', checked: draft.pauseWhenHidden, onChange: (value) => update('pauseWhenHidden', value) }),
+          h(Toggle, { p, label: '启用浏览器通知', hint: '余额低于阈值时发送系统通知；需要浏览器授权。', checked: draft.notifyEnabled, onChange: (value) => update('notifyEnabled', value) }),
+          h(Toggle, { p, label: '低于黄色阈值时提醒', hint: '余额不高于黄色阈值时发送提醒。', checked: draft.notifyLowBalance, onChange: (value) => update('notifyLowBalance', value) }),
+          h(Toggle, { p, label: '低于红色阈值时告警', hint: '余额不高于红色阈值时发送高优先级提醒。', checked: draft.notifyCriticalBalance, onChange: (value) => update('notifyCriticalBalance', value) }),
           h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 } },
             h(Field, { p, label: '余额刷新间隔', hint: '15–3600 秒；宿主还有 10 秒缓存。' },
               h(NumberInput, { p, value: draft.refreshSeconds, min: 15, max: 3600, onChange: (value) => update('refreshSeconds', value), suffix: '秒' })),
@@ -763,8 +961,15 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
             h(Field, { p, label: '余额告警：红色阈值', hint: '总余额不高于此值时变红。' },
               h(NumberInput, { p, value: draft.criticalBalanceThreshold, min: 0, max: 1000000000, step: 1, onChange: (value) => update('criticalBalanceThreshold', value) })),
             h(Field, { p, label: '币种' },
-              h(Select, { p, value: draft.currency, onChange: (value) => update('currency', value), options: [['auto', '自动（全部显示）'], ['CNY', '人民币 CNY'], ['USD', '美元 USD']] })))),
-      '阈值只影响显示颜色，不会发送通知。')),
+              h(Select, { p, value: draft.currency, onChange: (value) => update('currency', value), options: [['auto', '自动（全部显示）'], ['CNY', '人民币 CNY'], ['USD', '美元 USD']] })),
+            h(Field, { p, label: '通知冷却时间', hint: '同一级别持续低于阈值时，至少间隔多久重复提醒一次。' },
+              h(NumberInput, { p, value: draft.notificationCooldownMinutes, min: 5, max: 10080, step: 5, onChange: (value) => update('notificationCooldownMinutes', value), suffix: '分钟' }))),
+          h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 } },
+            h('span', { style: { color: p.muted } }, `浏览器通知权限：${notificationPermissionLabel}`),
+            notificationPermission === 'default'
+              ? h(Button, { p, onClick: () => store.ensureNotificationPermission() }, '授权通知')
+              : null)),
+      '阈值用于变色和浏览器通知；浏览器通知需要授权，页面隐藏时插件仍会检查余额。')),
 
     h(Card, { p, style: { marginBottom: 12 } },
       section('05 · 外观',
@@ -772,6 +977,8 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
           h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 } },
             h(Field, { p, label: '主题' },
               h(Select, { p, value: draft.theme, onChange: (value) => update('theme', value), options: [['auto', '跟随 DSH'], ['light', '浅色'], ['dark', '深色']] })),
+            h(Field, { p, label: '界面语言', hint: '切换插件面板和设置页的显示语言，保存后生效。' },
+              h(Select, { p, value: draft.language, onChange: (value) => update('language', value), options: [['zh', '中文'], ['en', 'English']] })),
             h(Field, { p, label: '强调色' },
               h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
                 h('input', { type: 'color', value: draft.accentColor, onChange: (event) => update('accentColor', event.target.value), style: { width: 34, height: 32, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer' } }),
@@ -788,7 +995,7 @@ function SettingsPanel({ state, settings, p, draft, setDraft, onTab }) {
           h('br'),
           '余额：Host 通过 DSH 凭据服务读取 API Key，请求 DeepSeek 官方 /user/balance；Key 不回传浏览器、不写入设置文件、不记录日志。',
           h('br'),
-          'Token：读取当前会话的 tokenUsage / contextPressure 投影，不额外调用模型。',
+          'Token：读取 DSH 会话的 tokenUsage / contextPressure 投影，不额外调用模型；历史汇总在本地计算。',
           h('br'),
           '设置保存在本机 $DSH_HOME/token-studio/settings.json；清空浏览器数据不会丢失设置。')),
         h('div', { style: { marginTop: 10, display: 'flex', gap: 7, flexWrap: 'wrap' } },
@@ -824,6 +1031,7 @@ function Panel({ useSessions, useTheme }) {
     if (selected && sessions.byId?.[selected]) return selected
     return Object.values(sessions.byId || {}).find((session) => (session.retainedBy?.mainView ?? 0) > 0)?.id
   }, [state.selectedSessionId, sessions.byId])
+  const history = useMemo(() => sumSessionTokenUsage(sessions), [sessions])
   const summary = currentId ? sessions.byId?.[currentId] : null
   const usage = currentId
     ? (sessions.projectionsBySession?.[currentId]?.values?.tokenUsage || summary?.projectionValues?.tokenUsage)
@@ -870,7 +1078,7 @@ function Panel({ useSessions, useTheme }) {
     state.settingsError ? h('div', { style: { color: p.bad, fontSize: 12, marginBottom: 10 } }, state.settingsError) : null,
     tab === 'overview'
       ? h(Overview, {
-        state, settings, p, usage, summary, contextPressure, sessionId: currentId,
+        state, settings, p, usage, history, summary, contextPressure, sessionId: currentId,
         onSettings: () => { setDraft({ ...settings }); setTab('settings') },
       })
       : h(SettingsPanel, {

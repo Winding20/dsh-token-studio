@@ -10,7 +10,7 @@ export const name = 'token-studio'
 export const inject = ['webServer']
 
 const BASE = '/token-studio'
-const VERSION = '0.1.1'
+const VERSION = '0.2.0'
 const BALANCE_CACHE_MS = 10_000
 const MAX_BODY_BYTES = 64 * 1024
 const DEFAULTS = JSON.parse(readFileSync(new URL('../shared/default-settings.json', import.meta.url), 'utf8'))
@@ -27,6 +27,7 @@ const ENUMS = {
   headerContent: ['both', 'balance', 'tokens'],
   tokenBreakdown: ['all', 'io', 'simple'],
   theme: ['auto', 'light', 'dark'],
+  language: ['zh', 'en'],
   density: ['comfortable', 'compact'],
 }
 
@@ -73,6 +74,7 @@ export function normalizeSettings(input, base = DEFAULT_SETTINGS) {
     headerCompact: bool(value.headerCompact, fallback.headerCompact),
     showBalance: bool(value.showBalance, fallback.showBalance),
     showTokens: bool(value.showTokens, fallback.showTokens),
+    showHistory: bool(value.showHistory, fallback.showHistory),
     showGranted: bool(value.showGranted, fallback.showGranted),
     showToppedUp: bool(value.showToppedUp, fallback.showToppedUp),
     showCacheHit: bool(value.showCacheHit, fallback.showCacheHit),
@@ -87,10 +89,20 @@ export function normalizeSettings(input, base = DEFAULT_SETTINGS) {
       ? value.accentColor
       : fallback.accentColor,
     theme: enumValue(value.theme, ENUMS.theme, fallback.theme),
+    language: enumValue(value.language, ENUMS.language, fallback.language),
     density: enumValue(value.density, ENUMS.density, fallback.density),
     customTitle: typeof value.customTitle === 'string' ? value.customTitle.trim().slice(0, 48) : fallback.customTitle,
     autoRefresh: bool(value.autoRefresh, fallback.autoRefresh),
     pauseWhenHidden: bool(value.pauseWhenHidden, fallback.pauseWhenHidden),
+    notifyEnabled: bool(value.notifyEnabled, fallback.notifyEnabled),
+    notifyLowBalance: bool(value.notifyLowBalance, fallback.notifyLowBalance),
+    notifyCriticalBalance: bool(value.notifyCriticalBalance, fallback.notifyCriticalBalance),
+    notificationCooldownMinutes: integer(
+      value.notificationCooldownMinutes,
+      fallback.notificationCooldownMinutes,
+      5,
+      10080,
+    ),
   }
 }
 

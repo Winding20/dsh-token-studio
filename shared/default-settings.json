@@ -9,6 +9,7 @@
   "headerCompact": true,
   "showBalance": true,
   "showTokens": true,
+  "showHistory": true,
   "showGranted": true,
   "showToppedUp": true,
   "showCacheHit": true,
@@ -21,8 +22,13 @@
   "criticalBalanceThreshold": 2,
   "accentColor": "#4f8cff",
   "theme": "auto",
+  "language": "zh",
   "density": "comfortable",
   "customTitle": "",
   "autoRefresh": true,
-  "pauseWhenHidden": true
+  "pauseWhenHidden": true,
+  "notifyEnabled": false,
+  "notifyLowBalance": true,
+  "notifyCriticalBalance": true,
+  "notificationCooldownMinutes": 360
 }

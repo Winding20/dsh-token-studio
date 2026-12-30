@@ -22,6 +22,8 @@ test('normalizeSettings: defaults, clamps and URL validation', () => {
   assert.equal(host.normalizeSettings({ currency: 'EUR' }).currency, defaults.currency)
   assert.equal(host.normalizeSettings({ theme: 'neon' }).theme, defaults.theme)
   assert.equal(host.normalizeSettings({ accentColor: 'red' }).accentColor, defaults.accentColor)
+  assert.equal(host.normalizeSettings({}).showHistory, true)
+  assert.equal(host.normalizeSettings({ showHistory: false }).showHistory, false)
   assert.equal(host.normalizeBaseUrl('https://api.deepseek.com/'), 'https://api.deepseek.com')
   assert.equal(host.normalizeBaseUrl('http://127.0.0.1:8787/v1/'), 'http://127.0.0.1:8787/v1')
   assert.equal(host.normalizeBaseUrl('javascript:alert(1)'), defaults.apiBaseUrl)

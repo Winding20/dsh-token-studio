@@ -1,7 +1,7 @@
 {
   "name": "dsh-token-studio",
-  "version": "0.1.1",
-  "description": "高 DIY 的 DSH Token 与 DeepSeek 官方 API 余额工作台：标题栏徽标、侧栏总览、组件开关、主题/强调色、阈值和凭据管理。",
+  "version": "0.2.0",
+  "description": "高 DIY 的 DSH Token 与 DeepSeek 官方 API 余额工作台：当前/历史会话、低余额通知、标题栏徽标、组件开关、主题、阈值和凭据管理；支持中英文界面。",
   "license": "MIT",
   "author": "Winding20",
   "repository": {
